@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
-  emptyStore, loadStore, saveStore, exportStoreJson, canDeleteExercise,
+  emptyStore, loadStore, loadStoreWithStatus, saveStore, exportStoreJson, canDeleteExercise,
   addExercise, renameExercise, deleteExercise, saveSession, deleteSession,
 } from '../src/store';
 
@@ -48,5 +48,28 @@ describe('store', () => {
   });
   it('exports readable JSON', () => {
     expect(JSON.parse(exportStoreJson(emptyStore())).version).toBe(1);
+  });
+  it('rejects structurally invalid v1 data', () => {
+    localStorage.setItem('trackfit.v1', JSON.stringify({
+      version: 1,
+      exercises: [{}],
+      sessions: [{ id: 's1', date: 'garbage-date', createdAt: 'x' }],
+      sets: [{ nope: true }],
+    }));
+    expect(loadStore()).toEqual(emptyStore());
+  });
+  it('reports a failed localStorage write', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+    try {
+      expect(saveStore(emptyStore())).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it('reports recovery from unreadable data', () => {
+    localStorage.setItem('trackfit.v1', '{bad');
+    expect(loadStoreWithStatus().recovered).toBe(true);
   });
 });

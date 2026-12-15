@@ -1,5 +1,6 @@
-import type { Store, WorkoutSession, WorkoutSet } from './types';
+import type { Exercise, Store, WorkoutSession, WorkoutSet } from './types';
 import { createId } from './utils/id';
+import { isValidDate } from './utils/date';
 
 export const STORAGE_KEY = 'trackfit.v1';
 
@@ -7,10 +8,39 @@ export function emptyStore(): Store {
   return { version: 1, exercises: [], sessions: [], sets: [] };
 }
 
-export function loadStore(): Store {
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+function isExercise(value: unknown): value is Exercise {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return isString(item.id) && isString(item.name) && isString(item.createdAt);
+}
+
+function isSession(value: unknown): value is WorkoutSession {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return isString(item.id)
+    && isString(item.date)
+    && isValidDate(item.date)
+    && isString(item.createdAt);
+}
+
+function isSet(value: unknown): value is WorkoutSet {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return isString(item.id)
+    && isString(item.sessionId)
+    && isString(item.exerciseId)
+    && Number.isInteger(item.index)
+    && (item.index as number) > 0
+    && Number.isSafeInteger(item.reps)
+    && (item.reps as number) > 0;
+}
+
+export function loadStoreWithStatus(): { store: Store; recovered: boolean } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return emptyStore();
+    if (!raw) return { store: emptyStore(), recovered: false };
     const parsed: unknown = JSON.parse(raw);
     if (
       typeof parsed === 'object'
@@ -19,24 +49,32 @@ export function loadStore(): Store {
       && parsed.version === 1
       && 'exercises' in parsed
       && Array.isArray(parsed.exercises)
+      && parsed.exercises.every(isExercise)
       && 'sessions' in parsed
       && Array.isArray(parsed.sessions)
+      && parsed.sessions.every(isSession)
       && 'sets' in parsed
       && Array.isArray(parsed.sets)
+      && parsed.sets.every(isSet)
     ) {
-      return parsed as Store;
+      return { store: parsed as unknown as Store, recovered: false };
     }
   } catch {
-    // corrupt or unavailable storage is treated as a fresh store
+    // unreadable data is treated as a fresh store
   }
-  return emptyStore();
+  return { store: emptyStore(), recovered: true };
 }
 
-export function saveStore(store: Store): void {
+export function loadStore(): Store {
+  return loadStoreWithStatus().store;
+}
+
+export function saveStore(store: Store): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    return true;
   } catch {
-    // storage full or blocked: keep the in-memory session usable
+    return false;
   }
 }
 

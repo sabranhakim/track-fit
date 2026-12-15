@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { startOfWeek, startOfMonth, compareSessions, formatDate } from '../src/utils/date';
+import { startOfWeek, startOfMonth, compareSessions, formatDate, isValidDate } from '../src/utils/date';
 import type { WorkoutSession } from '../src/types';
 
 const s = (date: string, createdAt: string): WorkoutSession =>
@@ -22,5 +22,15 @@ describe('date utils', () => {
   });
   it('formats date in Indonesian', () => {
     expect(formatDate('2026-12-15')).toBe('15 Des 2026');
+  });
+  it('validates calendar dates', () => {
+    expect(isValidDate('2026-12-15')).toBe(true);
+    expect(isValidDate('2026-02-30')).toBe(false);
+    expect(isValidDate('garbage-date')).toBe(false);
+    expect(isValidDate('')).toBe(false);
+  });
+  it('does not throw when formatting an invalid date', () => {
+    expect(formatDate('')).toBe('');
+    expect(formatDate('garbage-date')).toBe('garbage-date');
   });
 });

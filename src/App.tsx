@@ -7,7 +7,7 @@ import {
   deleteExercise,
   deleteSession,
   exportStoreJson,
-  loadStore,
+  loadStoreWithStatus,
   renameExercise,
   saveSession,
   saveStore,
@@ -23,11 +23,17 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 export function App() {
-  const [store, setStore] = useState(loadStore);
+  const [initial] = useState(loadStoreWithStatus);
+  const [store, setStore] = useState(initial.store);
   const [tab, setTab] = useState<Tab>('latihan');
+  const [notice, setNotice] = useState(
+    initial.recovered ? 'Data lama tidak bisa dibaca; mulai dari kosong.' : '',
+  );
 
   useEffect(() => {
-    saveStore(store);
+    if (!saveStore(store)) {
+      setNotice('Penyimpanan gagal: data mungkin tidak tersimpan.');
+    }
   }, [store]);
 
   const handleExport = () => {
@@ -45,6 +51,7 @@ export function App() {
   return (
     <div className="app-shell">
       <main className="app-content">
+        {notice && <p className="notice" role="status">{notice}</p>}
         {tab === 'latihan' && (
           <TrainingScreen
             store={store}

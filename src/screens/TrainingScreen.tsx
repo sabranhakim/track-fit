@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Store, WorkoutSession, WorkoutSet } from '../types';
 import { perExerciseTotal } from '../stats';
-import { compareSessions, formatDate, todayISO } from '../utils/date';
+import { compareSessions, formatDate, isValidDate, todayISO } from '../utils/date';
 import { createId } from '../utils/id';
 
 type Block = { exerciseId: string; sets: string[] };
@@ -20,15 +20,14 @@ export function TrainingScreen({ store, onSaveSession, onDeleteSession, onAddExe
     firstId ? [{ exerciseId: firstId, sets: [''] }] : [],
   );
   const [newExercise, setNewExercise] = useState('');
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
-  const addSet = () => {
-    setBlocks((previous) => {
-      if (previous.length === 0) {
-        return firstId ? [{ exerciseId: firstId, sets: ['', ''] }] : [];
-      }
-      const last = previous[previous.length - 1];
-      return [...previous.slice(0, -1), { ...last, sets: [...last.sets, ''] }];
-    });
+  const emptyBlocks = (): Block[] => (firstId ? [{ exerciseId: firstId, sets: [''] }] : []);
+
+  const addSet = (blockIndex: number) => {
+    setBlocks((previous) => previous.map((block, index) =>
+      index === blockIndex ? { ...block, sets: [...block.sets, ''] } : block));
   };
 
   const addBlock = () => {
@@ -52,16 +51,18 @@ export function TrainingScreen({ store, onSaveSession, onDeleteSession, onAddExe
       index === blockIndex ? { ...block, exerciseId } : block));
   };
 
-  const isValid = blocks.length > 0
+  const isValid = isValidDate(date)
+    && blocks.length > 0
     && blocks.every((block) => block.sets.length > 0
       && block.sets.every((value) => /^\d+$/.test(value) && Number(value) > 0));
 
   const save = () => {
     if (!isValid) return;
+    const existing = store.sessions.find((session) => session.id === editingSessionId);
     const session: WorkoutSession = {
-      id: createId(),
+      id: existing?.id ?? createId(),
       date,
-      createdAt: new Date().toISOString(),
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
     };
     const sets: WorkoutSet[] = blocks.flatMap((block) => block.sets.map((value, index) => ({
       id: createId(),
@@ -71,7 +72,24 @@ export function TrainingScreen({ store, onSaveSession, onDeleteSession, onAddExe
       reps: Number(value),
     })));
     onSaveSession(session, sets);
-    setBlocks(firstId ? [{ exerciseId: firstId, sets: [''] }] : []);
+    setEditingSessionId(null);
+    setBlocks(emptyBlocks());
+  };
+
+  const startEdit = (session: WorkoutSession) => {
+    const sessionSets = store.sets.filter((set) => set.sessionId === session.id);
+    const exerciseIds = [...new Set(sessionSets.map((set) => set.exerciseId))];
+    const nextBlocks = exerciseIds.map((exerciseId) => ({
+      exerciseId,
+      sets: sessionSets
+        .filter((set) => set.exerciseId === exerciseId)
+        .sort((a, b) => a.index - b.index)
+        .map((set) => String(set.reps)),
+    }));
+    setDate(session.date);
+    setBlocks(nextBlocks.length > 0 ? nextBlocks : emptyBlocks());
+    setEditingSessionId(session.id);
+    setConfirmingId(null);
   };
 
   const sortedSessions = [...store.sessions].sort(compareSessions);
@@ -120,7 +138,7 @@ export function TrainingScreen({ store, onSaveSession, onDeleteSession, onAddExe
                 </button>
               </div>
             ))}
-            <button type="button" onClick={addSet}>+ Set</button>
+            <button type="button" onClick={() => addSet(blockIndex)}>+ Set</button>
           </div>
         ))}
 
@@ -169,7 +187,25 @@ export function TrainingScreen({ store, onSaveSession, onDeleteSession, onAddExe
                   </li>
                 ))}
               </ul>
-              <button type="button" onClick={() => onDeleteSession(session.id)}>Hapus</button>
+              {confirmingId === session.id ? (
+                <div className="confirm-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteSession(session.id);
+                      setConfirmingId(null);
+                    }}
+                  >
+                    Ya, hapus
+                  </button>
+                  <button type="button" onClick={() => setConfirmingId(null)}>Batal</button>
+                </div>
+              ) : (
+                <div className="confirm-row">
+                  <button type="button" onClick={() => startEdit(session)}>Ubah</button>
+                  <button type="button" onClick={() => setConfirmingId(session.id)}>Hapus</button>
+                </div>
+              )}
             </article>
           );
         })}

@@ -222,6 +222,13 @@ label {
   flex: 2 1 160px;
 }
 
+.confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
 .history-item ul {
   margin: var(--space-sm) 0;
   padding-left: var(--space-lg);
